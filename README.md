@@ -25,6 +25,7 @@ Digital agreements and academic/client approvals often rely on clunky email atta
 
 ## 4. Folder Structure
 
+```text
 PDC13_SignVault/
 ├── package.json
 ├── data/
@@ -48,7 +49,7 @@ PDC13_SignVault/
     ├── verify.html               # SHA-256 + Ed25519 tamper verification portal (PDF & Certificate)
     ├── styles.css                # Editorial light/dark design system
     └── app.js                    # Theme toggle, session mounting, transitions, toast & celebration effects
-
+```
 
 ## 5. How the Project Works
 1. **Auth (`index.html`):** Email/password login or workspace signup with `scrypt` hashing and `HttpOnly` cookies; magic links without an account redirect to signup with email pre-filled.
