@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studio — SignVault</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/dashboard.html"><span class="emblem">SV</span><span>SignVault</span></a>
+      <nav class="navlinks">
+        <a href="/dashboard.html">Workspace</a>
+        <a href="/studio.html" class="active">Studio</a>
+        <a href="/verify.html">Verify</a>
+      </nav>
+      <div class="row"><button class="btn ghost" id="themebutton" type="button">Dark</button><div id="sessionslot" class="row"></div></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="head-row">
+      <div>
+        <h1 style="margin:0; font-size:2rem; letter-spacing:-0.025em;">Signing Studio</h1>
+        <div class="mono" id="envsubtitle">Upload PDF, place page-locked fields, route to signer inbox</div>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="prevpagebtn" type="button" disabled>← Prev</button>
+        <span class="pill info" id="pagelabel">Page 1 / 1</span>
+        <button class="btn ghost" id="nextpagebtn" type="button" disabled>Next →</button>
+        <button class="btn ghost" id="lockallbtn" type="button">Lock Page</button>
+      </div>
+    </div>
+
+    <div class="toolbar-line">
+      <div class="row" style="gap:6px;">
+        <button class="chip active" type="button" data-type="signature">+ Signature</button>
+        <button class="chip" type="button" data-type="datetime">+ Date/Time</button>
+        <button class="chip" type="button" data-type="initials">+ Initials</button>
+        <button class="chip" type="button" data-type="name">+ Name</button>
+        <button class="chip" type="button" data-type="stamp">+ Stamp</button>
+        <button class="chip" type="button" data-type="paragraph">+ Short Paragraph</button>
+        <button class="chip" type="button" data-type="important">+ Important Note</button>
+      </div>
+      <div class="row" style="flex:1; min-width:260px;">
+        <input type="text" id="fieldvalinput" placeholder="Click any field on a page to edit text / date / note..." style="flex:1; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:var(--surface); color:var(--ink);" />
+        <button class="btn ghost" id="applyvalbtn" type="button">Update</button>
+      </div>
+    </div>
+
+    <div class="studio-split">
+      <aside class="rail stack">
+        <form id="createform" class="stack">
+          <label class="field"><span>Document Title</span><input type="text" id="titleinput" required placeholder="Agreement" /></label>
+          <label class="field">
+            <span>Mode</span>
+            <select id="modeinput">
+              <option value="REQUEST">Send to Signer Email</option>
+              <option value="SELF">Sign Yourself</option>
+            </select>
+          </label>
+          <div id="signerfields" class="stack">
+            <label class="field"><span>Signer Name</span><input type="text" id="signernameinput" placeholder="Full Name" /></label>
+            <label class="field"><span>Signer Email</span><input type="email" id="signeremailinput" placeholder="signer@email.com" /></label>
+          </div>
+          <div class="dropzone" id="dropzone">
+            <strong>Upload File (PDF)</strong>
+            <div class="mono" id="filenamebox">Click or drag &amp; drop PDF</div>
+            <input type="file" id="pdfinput" accept="application/pdf" hidden />
+          </div>
+          <button class="btn navy" type="submit">Upload &amp; Send</button>
+        </form>
+        <div id="linkbox" class="mono" style="word-break:break-all;"></div>
+        <div class="row">
+          <select id="templatelist" style="flex:1; padding:9px 10px; border-radius:10px; border:1px solid var(--line); background:var(--surface); color:var(--ink);">
+            <option value="">Load Template...</option>
+          </select>
+          <button class="btn ghost" id="savetemplatebtn" type="button">Save</button>
+        </div>
+      </aside>
+
+      <section class="stack">
+        <div class="pdfscroll" id="pdfscroll">
+          <div class="mono" id="emptyhint">Upload a PDF to view all pages and place page-locked fields.</div>
+        </div>
+        <div class="row">
+          <input type="text" id="typedsig" placeholder="Typed signature (optional)" style="flex:1; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--surface); color:var(--ink);" />
+          <label class="btn ghost" style="cursor:pointer;">Upload File<input type="file" id="sigupload" accept="image/png,image/jpeg" hidden /></label>
+          <span class="mono" id="sigfilename">No image</span>
+        </div>
+        <canvas id="inkpad" class="inkpad" width="840" height="128"></canvas>
+        <div class="row">
+          <button class="btn ghost" id="clearbtn" type="button">Clear Ink</button>
+          <button class="btn primary" id="sealbtn" type="button">Sign &amp; Seal PDF</button>
+          <a class="btn navy" id="downloadlink" style="display:none;" href="#">Download Signed PDF</a>
+          <a class="btn ghost" id="certlink" style="display:none;" href="#">Download Certificate</a>
+        </div>
+        <pre class="mono" id="resultbox" style="white-space:pre-wrap; margin:0;"></pre>
+      </section>
+    </div>
+  </main>
+
+  <footer class="hairline-footer">
+    <div class="footer-inner">
+      <span>SignVault · Studio</span>
+      <span class="mono">Page-Locked Pins · Multi-Page PDF</span>
+      <span>Ed25519 Seal</span>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+    const tokenParam = new URLSearchParams(location.search).get("token") || "";
+    let activeToken = tokenParam, uploadedSig = "", templateCache = [], totalPages = 1, currentPage = 1;
+    let armedType = "signature", armedLabel = "Signature", dragState = null;
+    const defaultDt = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+    let fields = [
+      { id: "f1", type: "signature", label: "Signature", value: "", page: 1, x: 0.56, y: 0.72, locked: false },
+      { id: "f2", type: "datetime", label: "Date/Time", value: defaultDt, page: 1, x: 0.08, y: 0.78, locked: false }
+    ];
+    let selectedId = "f2";
+
+    function syncPageButtons() {
+      document.getElementById("pagelabel").textContent = `Page ${currentPage} / ${totalPages}`;
+      document.getElementById("prevpagebtn").disabled = currentPage <= 1;
+      document.getElementById("nextpagebtn").disabled = currentPage >= totalPages;
+      document.querySelectorAll(".pagecard").forEach((c) => c.classList.toggle("activepage", Number(c.dataset.page) === currentPage));
+    }
+    function goToPage(p) {
+      currentPage = Math.max(1, Math.min(totalPages, p)); syncPageButtons();
+      document.querySelector(`.pagecard[data-page="${currentPage}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    async function renderPdfPages(arrayBuffer) {
+      const scroll = document.getElementById("pdfscroll"); scroll.innerHTML = "";
+      if (!window.pdfjsLib) {
+        totalPages = 1;
+        scroll.innerHTML = `<div class="pagecard activepage" data-page="1" style="height:640px;"><div class="pagebadge">Page 1 / 1</div><div class="pinlayer" data-page="1" style="width:100%;height:100%;"></div></div>`;
+        renderAllPins(); syncPageButtons(); return;
+      }
+      const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      totalPages = doc.numPages; currentPage = 1;
+      for (let p = 1; p <= totalPages; p++) {
+        const page = await doc.getPage(p); const vp = page.getViewport({ scale: 1.25 });
+        const card = document.createElement("div"); card.className = "pagecard" + (p === 1 ? " activepage" : ""); card.dataset.page = String(p);
+        const badge = document.createElement("div"); badge.className = "pagebadge"; badge.textContent = `Page ${p} / ${totalPages}`;
+        const canvas = document.createElement("canvas"); canvas.width = vp.width; canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+        const layer = document.createElement("div"); layer.className = "pinlayer"; layer.dataset.page = String(p); layer.style.cssText = "position:absolute;inset:0;z-index:5;cursor:crosshair;";
+        layer.addEventListener("click", (e) => {
+          if (dragState?.moved || e.target !== layer) return;
+          currentPage = p; const r = layer.getBoundingClientRect(); const id = `f${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+          const def = armedType === "datetime" ? defaultDt : (armedType === "paragraph" ? "Short paragraph..." : (armedType === "important" ? "Important clause!" : ""));
+          fields.push({ id, type: armedType, label: armedLabel, value: def, page: p, x: Number(Math.max(0.02, Math.min(0.75, (e.clientX - r.left) / r.width)).toFixed(3)), y: Number(Math.max(0.02, Math.min(0.88, (e.clientY - r.top) / r.height)).toFixed(3)), locked: false });
+          selectedId = id; renderAllPins(); syncPageButtons();
+        });
+        card.append(badge, canvas, layer); scroll.appendChild(card);
+      }
+      renderAllPins(); syncPageButtons();
+    }
+    function renderAllPins() {
+      document.querySelectorAll(".pinlayer").forEach((layer) => {
+        const p = Number(layer.dataset.page); layer.innerHTML = "";
+        fields.filter((f) => (f.page || 1) === p).forEach((f) => {
+          const el = document.createElement("div"); el.className = `pin ${f.type}` + (f.id === selectedId ? " selected" : "") + (f.locked ? " locked" : "");
+          el.style.left = `${Math.round(f.x * 100)}%`; el.style.top = `${Math.round(f.y * 100)}%`;
+          const span = document.createElement("span"); span.textContent = f.value ? `${f.label}: ${f.value}` : f.label;
+          const lockBtn = document.createElement("button"); lockBtn.type = "button"; lockBtn.textContent = f.locked ? "🔒" : "🔓";
+          lockBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+          lockBtn.addEventListener("click", (e) => { e.stopPropagation(); f.locked = !f.locked; renderAllPins(); });
+          const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.textContent = "×";
+          delBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+          delBtn.addEventListener("click", (e) => { e.stopPropagation(); fields = fields.filter((x) => x.id !== f.id); renderAllPins(); });
+          el.append(span, lockBtn, delBtn);
+          el.addEventListener("pointerdown", (e) => {
+            e.stopPropagation(); currentPage = p; syncPageButtons(); selectedId = f.id;
+            document.getElementById("fieldvalinput").value = f.value || "";
+            if (f.locked) return;
+            const pr = el.getBoundingClientRect();
+            dragState = { field: f, el, layerRect: layer.getBoundingClientRect(), offsetX: e.clientX - pr.left, offsetY: e.clientY - pr.top, moved: false };
+          });
+          layer.appendChild(el);
+        });
+      });
+    }
+    window.addEventListener("pointermove", (e) => {
+      if (!dragState) return;
+      const { field, el, layerRect, offsetX, offsetY } = dragState;
+      const x = Math.max(6, Math.min(layerRect.width - el.offsetWidth - 6, e.clientX - layerRect.left - offsetX));
+      const y = Math.max(6, Math.min(layerRect.height - el.offsetHeight - 6, e.clientY - layerRect.top - offsetY));
+      el.style.left = `${x}px`; el.style.top = `${y}px`;
+      field.x = Number((x / layerRect.width).toFixed(3)); field.y = Number((y / layerRect.height).toFixed(3)); dragState.moved = true;
+    });
+    window.addEventListener("pointerup", () => { setTimeout(() => { dragState = null; }, 0); });
+
+    async function boot() {
+      if (tokenParam) {
+        const info = await (await fetch(`/api/sign/${tokenParam}`)).json();
+        if (!await Vault.me()) {
+          Vault.transitionTo(`/index.html?mode=${info.accountExists ? "login" : "register"}&email=${encodeURIComponent(info.signeremail || "")}&next=${encodeURIComponent(`/studio.html?token=${tokenParam}`)}`); return;
+        }
+        await Vault.mountSession(true);
+        document.getElementById("envsubtitle").textContent = `${info.title} · Assigned to ${info.signeremail}`;
+        if (info.fields?.length) fields = info.fields;
+        await renderPdfPages(await (await fetch(`/api/sign/${tokenParam}/pdf`)).arrayBuffer());
+        if (info.status === "COMPLETED") {
+          document.getElementById("downloadlink").href = `/api/envelopes/${info.id}/download`; document.getElementById("downloadlink").style.display = "inline-flex";
+          document.getElementById("certlink").href = `/api/sign/${tokenParam}/certificate`; document.getElementById("certlink").style.display = "inline-flex";
+        }
+      } else { await Vault.mountSession(true); }
+      templateCache = await (await fetch("/api/templates")).json();
+      const sel = document.getElementById("templatelist");
+      templateCache.forEach((t) => { const o = document.createElement("option"); o.value = t.id; o.textContent = t.name; sel.appendChild(o); });
+    }
+    boot();
+
+    const dz = document.getElementById("dropzone"), pdfinput = document.getElementById("pdfinput");
+    dz.addEventListener("click", () => pdfinput.click());
+    dz.addEventListener("dragover", (e) => e.preventDefault());
+    dz.addEventListener("drop", async (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) { pdfinput.files = e.dataTransfer.files; document.getElementById("filenamebox").textContent = e.dataTransfer.files[0].name; await renderPdfPages(await e.dataTransfer.files[0].arrayBuffer()); } });
+    pdfinput.addEventListener("change", async () => { if (pdfinput.files[0]) { document.getElementById("filenamebox").textContent = pdfinput.files[0].name; dz.classList.add("uploading");
+        await renderPdfPages(await pdfinput.files[0].arrayBuffer());
+        dz.classList.remove("uploading"); dz.classList.add("uploaded");
+        Vault.toast("PDF preview loaded"); } });
+    document.getElementById("modeinput").addEventListener("change", (e) => { document.getElementById("signerfields").style.display = e.target.value === "SELF" ? "none" : "flex"; });
+    document.getElementById("prevpagebtn").addEventListener("click", () => goToPage(currentPage - 1));
+    document.getElementById("nextpagebtn").addEventListener("click", () => goToPage(currentPage + 1));
+    document.getElementById("lockallbtn").addEventListener("click", () => {
+      const pf = fields.filter((f) => (f.page || 1) === currentPage); const next = !pf.every((f) => f.locked);
+      pf.forEach((f) => { f.locked = next; }); renderAllPins(); Vault.toast(next ? `Page ${currentPage} locked` : `Page ${currentPage} unlocked`);
+    });
+    document.querySelectorAll("[data-type]").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll("[data-type]").forEach((x) => x.classList.remove("active")); b.classList.add("active");
+      armedType = b.dataset.type; armedLabel = b.textContent.replace("+ ", "");
+    }));
+    document.getElementById("applyvalbtn").addEventListener("click", () => { const f = fields.find((x) => x.id === selectedId); if (f) { f.value = document.getElementById("fieldvalinput").value.trim(); renderAllPins(); Vault.toast("Updated"); } });
+    document.getElementById("templatelist").addEventListener("change", (e) => { const found = templateCache.find((t) => String(t.id) === e.target.value); if (found) { fields = found.fields; renderAllPins(); Vault.toast("Template loaded"); } });
+    document.getElementById("savetemplatebtn").addEventListener("click", async () => { const name = prompt("Template name:"); if (!name) return; await fetch("/api/templates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, fields }) }); Vault.toast("Template saved"); });
+
+    const pad = document.getElementById("inkpad"), ctx = pad.getContext("2d"); ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.strokeStyle = "#14161f";
+    let draw = false;
+    pad.addEventListener("pointerdown", (e) => { draw = true; const r = pad.getBoundingClientRect(); ctx.beginPath(); ctx.moveTo(e.clientX - r.left, e.clientY - r.top); });
+    pad.addEventListener("pointermove", (e) => { if (!draw) return; const r = pad.getBoundingClientRect(); ctx.lineTo(e.clientX - r.left, e.clientY - r.top); ctx.stroke(); });
+    window.addEventListener("pointerup", () => (draw = false));
+    document.getElementById("sigupload").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { uploadedSig = String(rd.result || ""); document.getElementById("sigfilename").textContent = f.name; }; rd.readAsDataURL(f); });
+    document.getElementById("clearbtn").addEventListener("click", () => { uploadedSig = ""; ctx.clearRect(0, 0, pad.width, pad.height); });
+
+    async function uploadEnvelope() {
+      if (!pdfinput.files[0]) { Vault.toast("Upload PDF first"); return null; }
+      const fd = new FormData();
+      fd.append("title", document.getElementById("titleinput").value || pdfinput.files[0].name.replace(/\.pdf$/i, ""));
+      fd.append("mode", document.getElementById("modeinput").value);
+      fd.append("signername", document.getElementById("signernameinput").value || "Signer");
+      fd.append("signeremail", document.getElementById("signeremailinput").value || "signer@email.com");
+      fd.append("fieldsjson", JSON.stringify(fields)); fd.append("pdf", pdfinput.files[0]);
+      const r = await fetch("/api/envelopes", { method: "POST", body: fd }); const d = await r.json();
+      if (!r.ok) { Vault.toast(d.error || "Upload failed"); return null; }
+      activeToken = d.signtoken; const url = `${location.origin}/studio.html?token=${activeToken}`;
+      document.getElementById("linkbox").innerHTML = `Sent to <strong>${d.signeremail}</strong> · <a href="${url}">Open Link</a> <button class="chip" type="button" onclick="navigator.clipboard.writeText('${url}');Vault.toast('Copied')">Copy</button>`;
+      Vault.toast("Delivered to inbox"); return d;
+    }
+    document.getElementById("createform").addEventListener("submit", async (e) => { e.preventDefault(); await uploadEnvelope(); });
+    document.getElementById("sealbtn").addEventListener("click", async () => {
+      if (!activeToken && !(await uploadEnvelope())) return;
+      const r = await fetch(`/api/sign/${activeToken}/submit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sigDataUrl: uploadedSig || pad.toDataURL("image/png"), typedName: document.getElementById("typedsig").value, fields }) });
+      const d = await r.json(); document.getElementById("resultbox").textContent = JSON.stringify(d, null, 2);
+      if (d.ok) {
+        document.getElementById("downloadlink").href = `/api/envelopes/${d.id}/download`; document.getElementById("downloadlink").style.display = "inline-flex";
+        document.getElementById("certlink").href = `/api/sign/${activeToken}/certificate`; document.getElementById("certlink").style.display = "inline-flex";
+        Vault.burstPatakha();
+        document.getElementById("modalhash").textContent = "SHA-256: " + d.signedhash;
+        document.getElementById("modaldl").href = "/api/envelopes/" + d.id + "/download";
+        document.getElementById("modalcert").href = "/api/sign/" + activeToken + "/certificate";
+        document.getElementById("successmodal").classList.add("open");
+        Vault.toast("Sealed & Certificate Issued");
+      } else Vault.toast(d.error || "Seal failed");
+    });
+  </script>
+  <div class="celebrate-backdrop" id="successmodal">
+    <div class="celebrate-modal stack">
+      <span class="pill ok" style="align-self:flex-start;">SEALED &amp; VERIFIED</span>
+      <h2>Signature Successful</h2>
+      <div class="mono" id="modalhash"></div>
+      <div class="row" style="margin-top:8px;">
+        <a class="btn navy" id="modaldl" href="#">Download Signed PDF</a>
+        <a class="btn primary" id="modalcert" href="#">Download Certificate</a>
+        <button class="btn ghost" id="closemodal" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

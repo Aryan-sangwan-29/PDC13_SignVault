@@ -1,0 +1,12 @@
+{
+  "name": "signvault-universal",
+  "version": "2.0.0",
+  "main": "server/server.js",
+  "scripts": { "start": "node server/server.js" },
+  "dependencies": {
+    "better-sqlite3": "^11.0.0",
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "pdf-lib": "^1.17.1"
+  }
+}

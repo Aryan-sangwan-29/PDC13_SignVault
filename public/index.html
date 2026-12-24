@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SignVault — Access</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/index.html"><span class="emblem">SV</span><span>SignVault</span></a>
+      <nav class="navlinks">
+        <a href="/index.html" class="active">Login</a>
+        <a href="/dashboard.html">Workspace</a>
+        <a href="/studio.html">Studio</a>
+        <a href="/verify.html">Verify</a>
+      </nav>
+      <button class="btn ghost" id="themebutton" type="button">Dark</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="editorial-hero">
+      <span class="mono">ED25519 · SHA-256 · CLIENT INBOX ROUTING</span>
+      <h1>Document signing that lands straight in the <span>signer’s account</span>.</h1>
+      <p>Upload any PDF, anchor multi-page fields where they belong, issue a completion certificate, and verify tampering locally.</p>
+    </section>
+
+    <section class="proof-strip">
+      <div class="proof-item"><span class="mono">01 / DISPATCH</span><strong>Route by email &amp; magic link</strong></div>
+      <div class="proof-item"><span class="mono">02 / STUDIO</span><strong>Page-locked fields &amp; notes</strong></div>
+      <div class="proof-item"><span class="mono">03 / INTEGRITY</span><strong>Certificate &amp; hash verification</strong></div>
+    </section>
+
+    <section class="auth-flow panel-box stack">
+      <div class="row" style="justify-content:space-between;">
+        <h2 id="authtitle" style="margin:0; font-size:1.5rem;">Sign In</h2>
+        <button class="btn ghost" id="switchbtn" type="button">Create Account</button>
+      </div>
+      <div id="invitebanner" class="pill warn" style="display:none; border-radius:8px; padding:9px 12px;"></div>
+      <form id="authform" class="stack">
+        <label class="field" id="namefield" style="display:none;"><span>Full Name</span><input type="text" id="nameinput" placeholder="Full Name" /></label>
+        <label class="field" id="companyfield" style="display:none;"><span>Organization</span><input type="text" id="companyinput" placeholder="Company" /></label>
+        <label class="field"><span>Email</span><input type="email" id="emailinput" required placeholder="name@company.com" /></label>
+        <label class="field"><span>Password</span><input type="password" id="passinput" required minlength="6" placeholder="••••••••" /></label>
+        <button class="btn primary" type="submit" id="submitbtn">Continue</button>
+        <div id="errortext" style="color:var(--bad); font-size:0.84rem; min-height:18px;"></div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="hairline-footer">
+    <div class="footer-inner">
+      <span>SignVault · Local PKI</span>
+      <span class="mono">Ed25519 · SHA-256 · SQLite WAL</span>
+      <span>Client-Isolated Sessions</span>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+  <script>
+    const qs = new URLSearchParams(location.search);
+    const nextUrl = qs.get("next") || "/dashboard.html";
+    const inviteEmail = qs.get("email") || "";
+    let mode = qs.get("mode") === "register" ? "register" : "login";
+    function applyMode() {
+      document.getElementById("authtitle").textContent = mode === "login" ? "Sign In" : "Create Account";
+      document.getElementById("submitbtn").textContent = mode === "login" ? "Continue" : "Create Account & Continue";
+      document.getElementById("switchbtn").textContent = mode === "login" ? "Create Account" : "Sign In";
+      document.getElementById("namefield").style.display = mode === "register" ? "flex" : "none";
+      document.getElementById("companyfield").style.display = mode === "register" ? "flex" : "none";
+    }
+    applyMode();
+    if (inviteEmail) {
+      document.getElementById("emailinput").value = inviteEmail;
+      const b = document.getElementById("invitebanner");
+      b.style.display = "inline-flex";
+      b.textContent = `Pending document for ${inviteEmail}`;
+    }
+    Vault.me().then((u) => { if (u) location.href = nextUrl; });
+    document.getElementById("switchbtn").addEventListener("click", () => { mode = mode === "login" ? "register" : "login"; applyMode(); });
+    document.getElementById("authform").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = { email: document.getElementById("emailinput").value.trim(), password: document.getElementById("passinput").value };
+      if (mode === "register") { payload.name = document.getElementById("nameinput").value.trim(); payload.company = document.getElementById("companyinput").value.trim(); }
+      const r = await fetch(mode === "login" ? "/api/auth/login" : "/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const d = await r.json();
+      if (!r.ok) return (document.getElementById("errortext").textContent = d.error || "Failed");
+      location.href = nextUrl;
+    });
+  </script>
+</body>
+</html>

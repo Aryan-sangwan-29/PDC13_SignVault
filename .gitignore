@@ -1,0 +1,11 @@
+node_modules/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+keys/*.pem
+storage/originals/*
+storage/signed/*
+!storage/originals/.gitkeep
+!storage/signed/.gitkeep
+.DS_Store
+.env

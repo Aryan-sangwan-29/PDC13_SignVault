@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verify — SignVault</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/dashboard.html"><span class="emblem">SV</span><span>SignVault</span></a>
+      <nav class="navlinks">
+        <a href="/dashboard.html">Workspace</a>
+        <a href="/studio.html">Studio</a>
+        <a href="/verify.html" class="active">Verify</a>
+      </nav>
+      <div class="row"><button class="btn ghost" id="themebutton" type="button">Dark</button><div id="sessionslot" class="row"></div></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="editorial-hero">
+      <span class="mono">VERIFICATION</span>
+      <h1>Check signed PDFs and completion certificates.</h1>
+      <p>Re-compute SHA-256 locally and confirm the Ed25519 seal matches an untouched vault record.</p>
+    </section>
+
+    <form id="verifyform" class="toolbar-line">
+      <label class="btn ghost" style="cursor:pointer; flex:1; justify-content:space-between;">
+        <span id="verifyname">Upload File (PDF / Certificate)</span>
+        <span class="chip">Browse</span>
+        <input type="file" id="verifyfile" accept="application/pdf" required hidden />
+      </label>
+      <button class="btn primary" type="submit">Verify</button>
+    </form>
+
+    <div id="badge" style="margin-top:18px;"></div>
+    <div id="detailcard" class="tablewrap" style="display:none; margin-top:12px;"></div>
+  </main>
+
+  <footer class="hairline-footer">
+    <div class="footer-inner">
+      <span>SignVault · Verify</span>
+      <span class="mono">SHA-256 + Ed25519</span>
+      <span>Tamper Check</span>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+  <script>
+    Vault.mountSession(false);
+    document.getElementById("verifyfile").addEventListener("change", (e) => { document.getElementById("verifyname").textContent = e.target.files[0]?.name || "Upload File (PDF / Certificate)"; });
+    document.getElementById("verifyform").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(); fd.append("pdf", document.getElementById("verifyfile").files[0]);
+      const d = await (await fetch("/api/verify", { method: "POST", body: fd })).json();
+      document.getElementById("badge").innerHTML = `<span class="pill ${d.verified ? "ok" : "warn"}">${d.verified ? "VERIFIED & AUTHENTIC" : (d.matchedAs || "UNVERIFIED")}</span>`;
+      const card = document.getElementById("detailcard");
+      if (d.envelope) {
+        card.style.display = "block";
+        card.innerHTML = `<table><tbody><tr><th>Document</th><td><strong>${d.envelope.title}</strong></td></tr><tr><th>Matched As</th><td>${d.matchedAs}</td></tr><tr><th>Signer</th><td>${d.envelope.signername} (${d.envelope.signeremail})</td></tr><tr><th>Signed At</th><td>${d.envelope.signedat || "-"}</td></tr><tr><th>IP</th><td>${d.envelope.signerip || "-"}</td></tr><tr><th>Ed25519</th><td>${d.signatureValid ? "VALID" : "INVALID"}</td></tr><tr><th>SHA-256</th><td class="mono">${d.digest}</td></tr></tbody></table>`;
+      } else card.style.display = "none";
+    });
+  </script>
+</body>
+</html>

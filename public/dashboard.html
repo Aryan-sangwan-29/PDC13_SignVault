@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Workspace — SignVault</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/dashboard.html"><span class="emblem">SV</span><span>SignVault</span></a>
+      <nav class="navlinks">
+        <a href="/dashboard.html" class="active">Workspace</a>
+        <a href="/studio.html">Studio</a>
+        <a href="/verify.html">Verify</a>
+      </nav>
+      <div class="row"><button class="btn ghost" id="themebutton" type="button">Dark</button><div id="sessionslot" class="row"></div></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="head-row">
+      <div>
+        <h1 style="margin:0; font-size:2rem; letter-spacing:-0.025em;">Documents &amp; Inbox</h1>
+        <div class="mono" id="meta">Loading...</div>
+      </div>
+      <a class="btn primary" href="/studio.html">+ New Document</a>
+    </div>
+
+    <section class="metrics-band" id="stats"></section>
+
+    <div class="toolbar-line">
+      <div class="row">
+        <button class="chip active" data-tab="ALL" type="button">All</button>
+        <button class="chip" data-tab="PENDING" type="button">Pending</button>
+        <button class="chip" data-tab="COMPLETED" type="button">Completed</button>
+        <button class="chip" data-tab="SENT_BY_ME" type="button">Sent</button>
+      </div>
+      <input type="text" id="searchinput" placeholder="Search title or email..." style="padding:9px 13px; border-radius:10px; border:1px solid var(--line); background:var(--surface); color:var(--ink); min-width:230px;" />
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Document</th><th>Direction / Signer</th><th>Status</th><th>SHA-256</th><th>Actions</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <pre id="auditbox" class="mono" style="display:none; margin-top:18px; padding:14px; border-radius:10px; border:1px solid var(--line); background:var(--surface); white-space:pre-wrap;"></pre>
+  </main>
+
+  <footer class="hairline-footer">
+    <div class="footer-inner">
+      <span>SignVault · Workspace</span>
+      <span class="mono">Download · Certificate · Reuse · Audit</span>
+      <span>Client-Isolated Ledger</span>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+  <script>
+    let allRows = [], currentTab = "ALL", query = "";
+    async function reuseEnv(id) { const r = await fetch(`/api/envelopes/${id}/reuse`, { method: "POST" }); const d = await r.json(); if (r.ok) location.href = `/studio.html?token=${d.signtoken}`; }
+    async function showHistory(id) { const box = document.getElementById("auditbox"); const rows = await (await fetch(`/api/envelopes/${id}/audits`)).json(); box.style.display = "block"; box.textContent = JSON.stringify(rows, null, 2); }
+    async function deleteEnv(id) { if (!confirm("Delete this document?")) return; const r = await fetch(`/api/envelopes/${id}`, { method: "DELETE" }); if (r.ok) location.reload(); }
+    function renderTable() {
+      const filtered = allRows.filter((e) => {
+        if (currentTab === "PENDING" && e.status === "COMPLETED") return false;
+        if (currentTab === "COMPLETED" && e.status !== "COMPLETED") return false;
+        if (currentTab === "SENT_BY_ME" && e.direction !== "SENT_BY_ME") return false;
+        if (query && !(`${e.title} ${e.signername} ${e.signeremail}`).toLowerCase().includes(query)) return false;
+        return true;
+      });
+      document.getElementById("rows").innerHTML = filtered.length ? filtered.map((e) => {
+        const url = `${location.origin}/studio.html?token=${e.signtoken}`;
+        const dirPill = e.direction === "ASSIGNED_TO_ME" ? `<span class="pill info">INBOX</span>` : `<span class="pill warn">SENT</span>`;
+        const dl = e.status === "COMPLETED" ? `<a class="btn navy" href="/api/envelopes/${e.id}/download">PDF</a><a class="btn primary" href="/api/envelopes/${e.id}/certificate">Certificate</a>` : `<a class="btn primary" href="/studio.html?token=${e.signtoken}">Sign</a>`;
+        const del = e.direction === "SENT_BY_ME" ? `<button class="btn danger" type="button" onclick="deleteEnv(${e.id})">Delete</button>` : "";
+        return `<tr><td><strong>${e.title}</strong></td><td>${dirPill} ${e.signername}<div class="mono">${e.signeremail}</div></td><td><span class="pill ${e.status === "COMPLETED" ? "ok" : "warn"}">${e.status}</span></td><td class="mono">${(e.signedhash || e.originalhash).slice(0, 14)}</td><td class="row" style="gap:6px;">${dl}<button class="btn ghost" type="button" onclick="navigator.clipboard.writeText('${url}');Vault.toast('Link copied')">Link</button><button class="btn ghost" type="button" onclick="reuseEnv(${e.id})">Reuse</button><button class="btn ghost" type="button" onclick="showHistory(${e.id})">Audit</button>${del}</td></tr>`;
+      }).join("") : `<tr><td colspan="5" class="mono">No documents.</td></tr>`;
+    }
+    document.getElementById("searchinput").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); renderTable(); });
+    document.querySelectorAll("[data-tab]").forEach((btn) => btn.addEventListener("click", () => { document.querySelectorAll("[data-tab]").forEach((b) => b.classList.remove("active")); btn.classList.add("active"); currentTab = btn.dataset.tab; renderTable(); }));
+    (async () => {
+      const user = await Vault.mountSession(true);
+      document.getElementById("meta").textContent = `${user.company} · ${user.email}`;
+      allRows = await (await fetch("/api/envelopes")).json();
+      const done = allRows.filter((x) => x.status === "COMPLETED").length;
+      const inbox = allRows.filter((x) => x.direction === "ASSIGNED_TO_ME" && x.status !== "COMPLETED").length;
+      document.getElementById("stats").innerHTML = `<div class="metric-cell"><span>Total</span><strong>${allRows.length}</strong></div><div class="metric-cell"><span>Pending Inbox</span><strong>${inbox}</strong></div><div class="metric-cell"><span>Completed</span><strong>${done}</strong></div><div class="metric-cell"><span>Seal</span><strong>Ed25519</strong></div>`;
+      renderTable();
+    })();
+  </script>
+</body>
+</html>
