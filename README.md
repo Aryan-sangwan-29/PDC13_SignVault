@@ -10,7 +10,7 @@ Digital agreements and academic/client approvals often rely on clunky email atta
 ---
 
 ## 2. Live Deployment (Vercel)
-- **Live App:** https://signvault.vercel.app *(replace with your actual Vercel deployment URL after hosting)*
+- **Live App:** https://pdc13signvault.vercel.app
 
 ---
 
